@@ -27,6 +27,7 @@ from model_pipeline import (
     find_best_threshold,
     load_model,
     load_prepared_data,
+    log_run_mlflow,
     predict_new,
     prepare_data,
     save_model,
@@ -89,7 +90,7 @@ def step_tune(args):
 
 
 def step_train(args):
-    X_tr, _, y_tr, _ = load_prepared_data(ARTIFACTS)
+    X_tr, X_te, y_tr, y_te = load_prepared_data(ARTIFACTS)
     xgb_params = None
     if args.model == "xgboost" and os.path.exists(PARAMS_PATH):
         with open(PARAMS_PATH) as f:
@@ -101,6 +102,19 @@ def step_train(args):
     save_model(model, MODEL_PATH, threshold=seuil, name=args.model, imbalance=args.imbalance)
     print(f"[train] Modèle '{args.model}' ({args.imbalance}) entraîné | seuil (F1 max, CV) = {seuil:.3f}")
     print(f"[train] Sauvegardé : {MODEL_PATH}")
+
+    # Atelier 5 : suivi MLflow (paramètres, métriques sur le test, modèle, artefact)
+    params = {
+        "model": args.model,
+        "imbalance": args.imbalance,
+        "seuil_optimise": round(seuil, 3),
+        "n_train": len(X_tr),
+    }
+    if xgb_params:
+        params.update({f"xgb_{k}": v for k, v in xgb_params.items()})
+    metrics = evaluate_model(model, X_te, y_te, threshold=seuil)
+    log_run_mlflow(model, X_tr, params, metrics, artifacts=[MODEL_PATH], run_name=f"{args.model}_{args.imbalance}")
+    print("[train] Run enregistré dans MLflow")
 
 
 def step_evaluate(args):

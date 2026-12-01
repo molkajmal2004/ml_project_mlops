@@ -13,6 +13,10 @@ Fonctions principales (celles demandées par l'Atelier 2) :
 Fonctions complémentaires : compare_models(), tune_xgboost(), find_best_threshold(),
 predict_new().
 """
+from pathlib import Path
+
+import mlflow
+import mlflow.sklearn
 
 import os
 import warnings
@@ -422,6 +426,41 @@ def _sauver_graphiques(y_test, proba, pred, plots_dir):
     plt.tight_layout()
     plt.savefig(os.path.join(plots_dir, "evaluation.png"), dpi=120)
     plt.close(fig)
+
+
+# --------------------------------------------------------------------------- #
+# MLflow (Atelier 5) : suivi des expériences
+# --------------------------------------------------------------------------- #
+MLFLOW_TRACKING_URI = "sqlite:///" + str(Path(__file__).resolve().parent / "mlflow.db")
+MLFLOW_EXPERIMENT = "Adult_Capital_Gain"
+MLFLOW_MODEL_NAME = "adult_capital_gain_model"
+
+
+def setup_mlflow():
+    """Configure MLflow : base SQLite du projet + expérience."""
+    mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+    mlflow.set_experiment(MLFLOW_EXPERIMENT)
+
+
+def log_run_mlflow(model, X_sample, params, metrics, artifacts=None, run_name=None):
+    """Enregistre un run : paramètres, métriques, modèle (registry) et artefacts."""
+    setup_mlflow()
+    with mlflow.start_run(run_name=run_name):
+        for cle, val in params.items():
+            mlflow.log_param(cle, val)
+        for cle, val in metrics.items():
+            if isinstance(val, (int, float)):  # on ignore la matrice de confusion (liste)
+                mlflow.log_metric(cle, float(val))
+        mlflow.sklearn.log_model(
+            model,
+            name="model",
+            input_example=X_sample.head(5),
+            registered_model_name=MLFLOW_MODEL_NAME,
+            serialization_format="cloudpickle",
+        )
+        for chemin in artifacts or []:
+            if os.path.exists(chemin):
+                mlflow.log_artifact(chemin)
 
 
 # --------------------------------------------------------------------------- #

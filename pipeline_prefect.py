@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from prefect import flow, get_run_logger, task
 
 import main as m
-from model_pipeline import load_model, save_model  # noqa: F401
+from model_pipeline import MLFLOW_TRACKING_URI, load_model, save_model  # noqa: F401
 
 # Étapes qualité/sécurité limitées à nos fichiers (RQ de l'atelier)
 FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
@@ -24,6 +24,7 @@ CLONE_DIR = BASE_DIR / "projet_clone"  # même nom que dans .gitignore
 # Atelier 4 : API FastAPI (modifiables via variables d'environnement)
 API_HOST = os.getenv("API_HOST", "127.0.0.1")  # mettre 0.0.0.0 pour l'ouvrir sur le réseau
 API_PORT = os.getenv("API_PORT", "8000")
+MLFLOW_PORT = os.getenv("MLFLOW_PORT", "5000")
 
 
 def make_args(**kwargs):
@@ -137,6 +138,23 @@ def launch_api():
         logger.info("API arrêtée.")
 
 
+# ---------------- Task : MLflow (atelier 5) ----------------
+@task(name="Lancer l'interface MLflow")
+def launch_mlflow_ui():
+    """Démarre l'interface MLflow (même base SQLite que model_pipeline.py). Ctrl+C pour arrêter."""
+    logger = get_run_logger()
+    cmd = [
+        sys.executable, "-m", "mlflow", "ui",
+        "--backend-store-uri", MLFLOW_TRACKING_URI,
+        "--host", "0.0.0.0", "--port", MLFLOW_PORT,
+    ]
+    logger.info("MLflow disponible sur http://127.0.0.1:%s (Ctrl+C pour arrêter)", MLFLOW_PORT)
+    try:
+        subprocess.run(cmd, cwd=BASE_DIR, check=False)  # nosec B603
+    except KeyboardInterrupt:
+        logger.info("Interface MLflow arrêtée.")
+
+
 # ---------------- Flows ----------------
 @flow(name="git")
 def git_flow():
@@ -182,6 +200,11 @@ def api_flow():
     launch_api()
 
 
+@flow(name="mlflow")
+def mlflow_flow():
+    launch_mlflow_ui()
+
+
 @flow(name="all")
 def all_flow(model: str = "xgboost", imbalance: str = "class_weight"):
     fetch_project()  # étape 06 : récupération du projet en premier
@@ -198,7 +221,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--flow",
         default="all",
-        choices=["all", "train", "evaluate", "code", "install", "predict", "git", "api"],
+        choices=["all", "train", "evaluate", "code", "install", "predict", "git", "api","mlflow"],
     )
     parser.add_argument("--input", help="CSV pour le flow predict")
     cli = parser.parse_args()
@@ -214,4 +237,5 @@ if __name__ == "__main__":
             "install": install_flow,
             "git": git_flow,
             "api": api_flow,
+            "mlflow": mlflow_flow,
         }[cli.flow]()
