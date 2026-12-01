@@ -12,14 +12,18 @@ from prefect import flow, get_run_logger, task
 import main as m
 from model_pipeline import load_model, save_model  # noqa: F401
 
-# Étapes qualité/sécurité limitées à nos 3 fichiers (RQ de l'atelier)
-FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py"]
+# Étapes qualité/sécurité limitées à nos fichiers (RQ de l'atelier)
+FILES = ["model_pipeline.py", "main.py", "pipeline_prefect.py", "app.py"]
 
 # Étape 06 : repo git distant
 REPO_URL = "https://github.com/molkajmal2004/ml_project_mlops.git"
 BRANCH = "main"
 BASE_DIR = Path(__file__).resolve().parent
 CLONE_DIR = BASE_DIR / "projet_clone"  # même nom que dans .gitignore
+
+# Atelier 4 : API FastAPI (modifiables via variables d'environnement)
+API_HOST = os.getenv("API_HOST", "127.0.0.1")  # mettre 0.0.0.0 pour l'ouvrir sur le réseau
+API_PORT = os.getenv("API_PORT", "8000")
 
 
 def make_args(**kwargs):
@@ -114,6 +118,25 @@ def predict(args):
     m.step_predict(args)
 
 
+# ---------------- Task : API (atelier 4) ----------------
+@task(name="Lancer l'API FastAPI")
+def launch_api():
+    """Démarre le serveur Uvicorn (app.py). Le serveur reste actif jusqu'à Ctrl+C.
+
+    On n'utilise pas run() : un serveur ne se termine jamais, et run() attend la fin
+    de la commande avant d'afficher les logs.
+    """
+    logger = get_run_logger()
+    if not os.path.exists(m.MODEL_PATH):
+        raise FileNotFoundError(f"Modèle introuvable : {m.MODEL_PATH}. Lance d'abord : --flow train")
+    cmd = [sys.executable, "-m", "uvicorn", "app:app", "--host", API_HOST, "--port", API_PORT]
+    logger.info("API disponible sur http://127.0.0.1:%s/docs (Ctrl+C pour arrêter)", API_PORT)
+    try:
+        subprocess.run(cmd, cwd=BASE_DIR, check=False)  # nosec B603
+    except KeyboardInterrupt:
+        logger.info("API arrêtée.")
+
+
 # ---------------- Flows ----------------
 @flow(name="git")
 def git_flow():
@@ -153,6 +176,12 @@ def predict_flow(input_file: str):
     predict(make_args(input=input_file))
 
 
+@flow(name="api")
+def api_flow():
+    install_dependencies()  # installe fastapi / uvicorn (listés dans requirements.txt)
+    launch_api()
+
+
 @flow(name="all")
 def all_flow(model: str = "xgboost", imbalance: str = "class_weight"):
     fetch_project()  # étape 06 : récupération du projet en premier
@@ -169,7 +198,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--flow",
         default="all",
-        choices=["all", "train", "evaluate", "code", "install", "predict", "git"],
+        choices=["all", "train", "evaluate", "code", "install", "predict", "git", "api"],
     )
     parser.add_argument("--input", help="CSV pour le flow predict")
     cli = parser.parse_args()
@@ -184,4 +213,5 @@ if __name__ == "__main__":
             "code": code_flow,
             "install": install_flow,
             "git": git_flow,
+            "api": api_flow,
         }[cli.flow]()

@@ -5,3 +5,5 @@ xgboost
 imbalanced-learn
 joblib
 matplotlib
+fastapi==0.150.0
+uvicorn==0.54.0
