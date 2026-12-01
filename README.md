@@ -107,3 +107,55 @@ Pour plus de détails sur l'architecture, les choix de conception et le manuel d
 ## 👤 Auteur
 
 Projet réalisé dans le cadre d'un stage de fin d'études — 2ème année cycle ingénieur.
+
+
+## API REST (Atelier 4 : FastAPI)
+
+L'API expose la fonction de prédiction `predict_new()` : elle prédit si une personne a un gain en capital (`has_capital_gain`).
+
+### Prérequis
+Le modèle et le préprocesseur doivent exister dans `artifacts/` :
+```bash
+python main.py --step prepare
+python main.py --step train
+```
+
+### Lancer l'API
+```bash
+# Option 1 : directement
+uvicorn app:app --reload --host 0.0.0.0 --port 8000
+
+# Option 2 : via Prefect
+python pipeline_prefect.py --flow api
+```
+
+Documentation interactive (Swagger) : http://127.0.0.1:8000/docs
+
+### Exemple de requête
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+    "age": 39,
+    "workclass": "State-gov",
+    "education_num": 13,
+    "marital_status": "Never-married",
+    "occupation": "Adm-clerical",
+    "relationship": "Not-in-family",
+    "race": "White",
+    "sex": "Male",
+    "hours_per_week": 40,
+    "native_country": "United-States",
+    "income": "<=50K"
+  }'
+```
+
+Réponse :
+```json
+{"prediction": 0, "probabilite": 0.1234}
+```
+
+### Dépannage
+- **503 « Modèle non chargé »** : vérifier que `artifacts/model.joblib` et `artifacts/preprocess.joblib` existent.
+- **422** : un champ obligatoire (`age`, `education_num`, `hours_per_week`) manque ou n'est pas un nombre.
+
