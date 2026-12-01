@@ -1,126 +1,103 @@
-# Gestion des Absences — ISIMS Sfax
+# ml_project_mlops
 
-Application web de gestion des absences étudiantes développée dans le cadre d'un stage à l'ISIMS Sfax (Institut Supérieur d'Informatique et de Multimédia de Sfax).
+Pipeline de Machine Learning automatisé avec **Prefect** et exposé via une **API FastAPI** (Ateliers 3 et 4, UP ASI : équipe MlOps, ESPRIT).
 
-## 📋 Présentation
+Le projet orchestre les étapes principales d'un cycle ML : récupération du code, contrôle qualité et sécurité, tests, préparation des données, entraînement, sauvegarde, évaluation et prédiction. La fonction de prédiction est ensuite exposée comme service REST.
 
-L'application permet aux enseignants et administrateurs de gérer les absences des étudiants : saisie, consultation, justification, génération de rapports, avec une gestion complète multi-années universitaires.
+## Structure du projet
 
-**Fonctionnalités principales :**
-- Gestion des utilisateurs (admin / enseignant) avec authentification sécurisée et 2FA
-- Gestion des étudiants, classes, matières, programmes et affectations, sur plusieurs années universitaires
-- Saisie et suivi des absences, avec durée automatique selon la matière
-- Système de justificatif d'absence en ligne (lien sécurisé envoyé par email, upload de preuve, validation admin)
-- Escalade automatique en cas d'absences répétées non justifiées
-- Tableau de bord avec statistiques et graphiques
-- Export des rapports au format PDF et Excel
-- Chatbot d'assistance intégré
-
-## 🛠️ Stack technique
-
-- **Backend** : Python 3.10+, Flask, SQLAlchemy
-- **Base de données** : SQLite
-- **Frontend** : HTML5, CSS3, Bootstrap 5, Jinja2
-- **Emails** : Brevo (API transactionnelle)
-- **Sécurité** : Flask-Login, Flask-WTF (CSRF), Flask-Limiter (rate limiting), authentification à deux facteurs
-
-## 🚀 Installation
-
-### Prérequis
-- Python 3.10 ou supérieur
-- pip
-
-### Étapes
-
-1. **Cloner le dépôt**
-```bash
-git clone <url-du-depot>
-cd projet_absences
+```
+ml_project/
+├── main.py                 # Fonctions des étapes (prepare, train, evaluate, predict)
+├── model_pipeline.py       # Fonctions du modèle (préparation, entraînement, save/load)
+├── app.py                  # API REST FastAPI (route /predict)
+├── pipeline_prefect.py     # Tasks et flows Prefect
+├── deploiement_prefect.py  # Déploiements planifiés (1 exécution par jour)
+├── test_model_pipeline.py  # Tests unitaires (pytest)
+├── requirements.txt        # Dépendances Python
+├── adult.data              # Jeu de données
+└── artifacts/              # Modèle et graphiques générés (ignoré par git)
 ```
 
-2. **Créer et activer un environnement virtuel**
-```bash
-python -m venv venv
-```
-Sur Windows :
-```bash
-venv\Scripts\activate
-```
-Sur macOS/Linux :
-```bash
-source venv/bin/activate
-```
+## Prérequis
 
-3. **Installer les dépendances**
+- Ubuntu / WSL
+- Python 3.12
+- Git
+
+## Installation
+
 ```bash
+git clone https://github.com/molkajmal2004/ml_project_mlops.git
+cd ml_project_mlops
+
+python3 -m venv venv_wsl
+source venv_wsl/bin/activate
 pip install -r requirements.txt
 ```
 
-4. **Configurer les variables d'environnement**
+## Tasks du pipeline
 
-Créer un fichier `.env` à la racine du projet avec le contenu suivant :
-```
-SECRET_KEY=votre_cle_secrete_generee
-GROQ_API_KEY=votre_cle_api_groq
-BREVO_API_KEY=votre_cle_api_brevo
-BREVO_EMAIL_EXPEDITEUR=votre_adresse_expediteur_validee
-```
+| Task | Rôle |
+|---|---|
+| Récupérer le projet (git) | `git pull` si le projet existe, sinon `git clone` |
+| Installer les dépendances | `pip install -r requirements.txt` |
+| Formatage du code | `black` |
+| Qualité du code | `flake8` |
+| Sécurité du code | `bandit` |
+| Tests unitaires | `pytest` |
+| Préparation des données | Découpage train/test et transformations |
+| Entraînement du modèle | Entraînement (XGBoost, `class_weight`) |
+| Sauvegarder le modèle | Vérifie la présence de `artifacts/model.joblib` |
+| Charger le modèle | Recharge le modèle sauvegardé |
+| Évaluer le modèle | Métriques et graphiques |
+| Prédiction | Prédit sur un fichier CSV |
+| Lancer l'API | Démarre FastAPI avec Uvicorn (port 8000) |
 
-Pour générer une `SECRET_KEY` aléatoire :
-```python
-import secrets
-print(secrets.token_hex(16))
-```
+Les étapes qualité et sécurité ne ciblent que `model_pipeline.py`, `main.py` et `pipeline_prefect.py`, afin de ne pas scanner des fichiers sans rapport avec le projet.
 
-5. **Lancer l'application**
+## Flows
+
+| Flow | Contenu |
+|---|---|
+| `git` | Récupération du projet |
+| `install` | Installation des dépendances |
+| `code` | Dépendances, format, qualité, sécurité, tests |
+| `train` | Préparation des données, entraînement |
+| `evaluate` | Chargement du modèle, évaluation |
+| `predict` | Prédiction sur un CSV |
+| `api` | Lancement de l'API FastAPI |
+| `all` | git, code, préparation, entraînement, sauvegarde, évaluation |
+
+## Lancer les flows
+
 ```bash
-python app.py
+source venv_wsl/bin/activate
+
+python pipeline_prefect.py --flow all
+python pipeline_prefect.py --flow git
+python pipeline_prefect.py --flow code
+python pipeline_prefect.py --flow train
+python pipeline_prefect.py --flow evaluate
+python pipeline_prefect.py --flow predict --input fichier.csv
+python pipeline_prefect.py --flow api
 ```
-
-L'application est accessible à l'adresse : `http://127.0.0.1:5000`
-
-## 📁 Structure du projet
-
-```
-projet_absences/
-├── app.py                  # Point d'entrée Flask, toutes les routes
-├── models.py                # Modèles SQLAlchemy
-├── requirements.txt          # Dépendances Python
-├── .env                      # Variables d'environnement (non versionné)
-├── templates/                 # Templates Jinja2
-├── static/
-│   └── css/style.css          # Feuille de style principale
-├── uploads_justificatifs/      # Fichiers uploadés (non versionné)
-├── backups/                    # Sauvegardes automatiques de la base (non versionné)
-└── instance/
-    └── absences.db              # Base de données SQLite
-```
-
-## 🔐 Compte de test
-
-Après le premier lancement, un compte administrateur peut être créé via la route `/register` (nécessite d'être déjà connecté en tant qu'admin, ou de créer le premier compte directement en base).
-
-## 📖 Documentation complémentaire
-
-Pour plus de détails sur l'architecture, les choix de conception et le manuel d'utilisation, se référer au rapport de stage.
-
-## 👤 Auteur
-
-Projet réalisé dans le cadre d'un stage de fin d'études — 2ème année cycle ingénieur.
-
 
 ## API REST (Atelier 4 : FastAPI)
 
 L'API expose la fonction de prédiction `predict_new()` : elle prédit si une personne a un gain en capital (`has_capital_gain`).
 
 ### Prérequis
+
 Le modèle et le préprocesseur doivent exister dans `artifacts/` :
+
 ```bash
 python main.py --step prepare
 python main.py --step train
 ```
 
 ### Lancer l'API
+
 ```bash
 # Option 1 : directement
 uvicorn app:app --reload --host 0.0.0.0 --port 8000
@@ -132,6 +109,7 @@ python pipeline_prefect.py --flow api
 Documentation interactive (Swagger) : http://127.0.0.1:8000/docs
 
 ### Exemple de requête
+
 ```bash
 curl -X POST http://127.0.0.1:8000/predict \
   -H "Content-Type: application/json" \
@@ -151,11 +129,63 @@ curl -X POST http://127.0.0.1:8000/predict \
 ```
 
 Réponse :
+
 ```json
 {"prediction": 0, "probabilite": 0.1234}
 ```
 
 ### Dépannage
+
 - **503 « Modèle non chargé »** : vérifier que `artifacts/model.joblib` et `artifacts/preprocess.joblib` existent.
 - **422** : un champ obligatoire (`age`, `education_num`, `hours_per_week`) manque ou n'est pas un nombre.
 
+## Automatisation et planification
+
+Le fichier `deploiement_prefect.py` enregistre des déploiements qui s'exécutent une fois par jour. Il faut 3 terminaux.
+
+**Terminal 1 : le serveur (base de données et interface web)**
+
+```bash
+prefect server start
+```
+
+L'interface est disponible sur http://localhost:4200.
+
+**Terminal 2 : le worker (exécute les flows)**
+
+```bash
+prefect config set PREFECT_API_URL="http://127.0.0.1:4200/api"
+python deploiement_prefect.py
+```
+
+**Terminal 3 : le déclencheur (lancement manuel)**
+
+```bash
+prefect deployment ls
+prefect deployment run 'all/ml-pipeline-all'
+prefect deployment run 'train/ml-pipeline-train'
+```
+
+| Terminal absent | Conséquence |
+|---|---|
+| Terminal 1 | Pas d'interface ni de coordination |
+| Terminal 2 | Les flows sont enregistrés mais personne ne les exécute |
+| Terminal 3 | Rien ne se déclenche manuellement |
+
+## Tests
+
+```bash
+python -m pytest -v
+```
+
+## Qualité et sécurité
+
+```bash
+python -m black --line-length 120 model_pipeline.py main.py pipeline_prefect.py app.py
+python -m flake8 --max-line-length=120 model_pipeline.py main.py pipeline_prefect.py app.py
+python -m bandit -q -ll model_pipeline.py main.py pipeline_prefect.py app.py
+```
+
+## Auteur
+
+Molka, ESPRIT, École d'Ingénieurs (GitHub : [molkajmal2004](https://github.com/molkajmal2004)).
